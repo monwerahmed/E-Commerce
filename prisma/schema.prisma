@@ -1,0 +1,584 @@
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ========================================
+// ENUMS
+// ========================================
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum UserType {
+  CUSTOMER
+  STAFF
+}
+
+enum Resource {
+  USER
+  STAFF
+  PRODUCT
+  CATEGORY
+  ORDER
+  PAYMENT
+  DELIVERY
+  REVIEW
+  CART
+  SETTINGS
+  ROLE
+}
+
+enum PermissionAction {
+  CREATE
+  READ
+  UPDATE
+  DELETE
+  MANAGE
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  REFUNDED
+  FAILED
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum ActorType {
+  CUSTOMER
+  STAFF
+  SYSTEM
+}
+
+// ========================================
+// BASE USER (Single Source of Truth)
+// ========================================
+
+model User {
+  id            String      @id @default(uuid())
+  email         String      @unique
+  password      String
+  firstName     String?
+  lastName      String?
+  phone         String?
+
+  userType      UserType    @default(CUSTOMER)
+  isActive      UserStatus  @default(ACTIVE)
+  emailVerified Boolean     @default(false)
+  lastLoginAt   DateTime?
+
+  // One-to-one relations (optional extensions)
+  customer      Customer?
+  staff         Staff?
+
+  // Role assignments (replaces the old per-user UserPermission table).
+  // A user can hold more than one role; permissions are resolved by
+  // merging every assigned role's RolePermission grants.
+  roles         UserRole[]
+
+  // Track who created this user
+  createdBy     String?     // Staff ID
+
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([email])
+  @@index([userType])
+  @@map("users")
+}
+
+// ========================================
+// CUSTOMER EXTENSION
+// ========================================
+
+model Customer {
+  id      String @id @default(uuid())
+  userId  String @unique
+
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  addresses Address[]
+  orders    Order[]
+  cart      Cart?
+  reviews   Review[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("customers")
+}
+
+// ========================================
+// STAFF EXTENSION
+// ========================================
+
+model Staff {
+  id          String      @id @default(uuid())
+  userId      String      @unique
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Staff specific fields — role/permissions now live on User.roles (UserRole -> Role),
+  // not here. This model only holds employment metadata.
+  staffId     String      @unique
+  designation String?
+  department  String?
+  joinDate    DateTime    @default(now())
+
+  // Who created this staff member (staff creation is expected to be
+  // gated by role rank in the service layer, e.g. only OWNER/ADMIN)
+  createdBy   String?     // Staff ID
+
+  // Managed relations
+  managedOrders     Order[]        @relation("ManagedByStaff")
+  managedDeliveries Delivery[]     @relation("ManagedByStaff")
+  orderHistory      OrderHistory[] @relation("OrderHistoryStaff")
+
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([staffId])
+  @@map("staffs")
+}
+
+// ========================================
+// ROLE (replaces the old StaffRole enum)
+// ========================================
+// A dynamic table instead of an enum so new roles can be added without a
+// migration, and so both customers and staff share one permission model.
+
+model Role {
+  id          String       @id @default(uuid())
+  name        String       @unique // e.g. "OWNER", "ADMIN", "MANAGER", "STAFF", "SUPPORT", "CUSTOMER"
+  rank        Int          @unique // higher = more authority; used for hierarchy checks (e.g. "can X create a Y?")
+  description String?
+  isSystem    Boolean      @default(false) // seeded/system roles that shouldn't be deleted via the API
+
+  permissions RolePermission[]
+  users       UserRole[]
+
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@map("roles")
+}
+
+// ========================================
+// USER ROLE (join table: many-to-many User <-> Role)
+// ========================================
+
+model UserRole {
+  id        String   @id @default(uuid())
+  userId    String
+  roleId    String
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  assignedBy String? // Staff ID of whoever granted this role
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, roleId])
+  @@index([userId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+// ========================================
+// ROLE PERMISSION (join table: Role <-> Resource with actions)
+// ========================================
+// This replaces UserPermission/StaffPermission entirely. Permissions are
+// granted to a role ONCE and shared by every user holding that role,
+// instead of being duplicated onto every individual user/staff row.
+
+model RolePermission {
+  id        String              @id @default(uuid())
+  roleId    String
+  resource  Resource
+  actions   PermissionAction[]
+
+  role      Role                @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+
+  @@unique([roleId, resource])
+  @@map("role_permissions")
+}
+
+// ========================================
+// ADDRESS
+// ========================================
+
+model Address {
+  id           String   @id @default(uuid())
+  customerId   String
+
+  customer     Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  addressLine1 String
+  addressLine2 String?
+  city         String
+  state        String
+  country      String
+  postalCode   String
+  isDefault    Boolean  @default(false)
+  phone        String?
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([customerId])
+  @@map("addresses")
+}
+
+// ========================================
+// CATEGORY
+// ========================================
+
+model Category {
+  id          String    @id @default(uuid())
+  name        String    @unique
+  slug        String    @unique
+  description String?
+  parentId    String?
+
+  parent      Category? @relation("CategoryTree", fields: [parentId], references: [id])
+  children    Category[] @relation("CategoryTree")
+  products    Product[]
+
+  isActive    Boolean   @default(true)
+
+  createdBy   String?   // Staff ID
+  updatedBy   String?   // Staff ID
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([parentId])
+  @@map("categories")
+}
+
+// ========================================
+// PRODUCT
+// ========================================
+
+model Product {
+  id          String    @id @default(uuid())
+  name        String
+  slug        String    @unique
+  description String?
+
+  categoryId  String?
+  category    Category? @relation(fields: [categoryId], references: [id])
+
+  images      String[]
+  isActive    Boolean   @default(true)
+  isFeatured  Boolean   @default(false)
+
+  variants    ProductVariant[]
+  reviews     Review[]
+
+  createdBy   String?   // Staff ID
+  updatedBy   String?   // Staff ID
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([categoryId])
+  @@map("products")
+}
+
+// ========================================
+// PRODUCT VARIANT
+// ========================================
+
+model ProductVariant {
+  id            String    @id @default(uuid())
+  productId     String
+
+  product       Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  sku           String    @unique
+  size          String?
+  color         String?
+
+  stock         Int       @default(0)
+  reservedStock Int       @default(0)
+
+  price         Int       // In cents
+  comparePrice  Int?      // In cents
+  cost          Int?      // In cents
+  weight        Int?      // In grams
+
+  isActive      Boolean   @default(true)
+
+  cartItems     CartItem[]
+  orderItems    OrderItem[]
+
+  createdBy     String?   // Staff ID
+  updatedBy     String?   // Staff ID
+
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([productId, size, color])
+  @@index([sku])
+  @@index([stock])
+  @@map("product_variants")
+}
+
+// ========================================
+// CART
+// ========================================
+
+model Cart {
+  id         String     @id @default(uuid())
+  customerId String     @unique
+
+  customer   Customer   @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  items      CartItem[]
+
+  total      Int?
+  expiresAt  DateTime
+
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  @@map("carts")
+}
+
+// ========================================
+// CART ITEM
+// ========================================
+
+model CartItem {
+  id         String    @id @default(uuid())
+  cartId     String
+  variantId  String
+  quantity   Int       @default(1)
+  unitPrice  Int       // In cents (snapshot)
+
+  cart       Cart      @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  variant    ProductVariant @relation(fields: [variantId], references: [id])
+
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([cartId, variantId])
+  @@map("cart_items")
+}
+
+// ========================================
+// ORDER
+// ========================================
+
+model Order {
+  id              String      @id @default(uuid())
+  orderNumber     String      @unique
+  customerId      String
+
+  customer        Customer    @relation(fields: [customerId], references: [id])
+
+  total           Int         // In cents
+  subtotal        Int         // In cents
+  tax             Int         // In cents
+  shippingCost    Int         // In cents
+  discount        Int         // In cents
+
+  status          OrderStatus @default(PENDING)
+  shippingAddress String
+
+  managedBy       String?     // Staff ID
+  manager         Staff?      @relation("ManagedByStaff", fields: [managedBy], references: [id])
+
+  items           OrderItem[]
+  payment         Payment?
+  delivery        Delivery?
+  history         OrderHistory[]
+
+  notes           String?
+
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@index([customerId])
+  @@index([orderNumber])
+  @@map("orders")
+}
+
+// ========================================
+// ORDER ITEM
+// ========================================
+
+model OrderItem {
+  id            String    @id @default(uuid())
+  orderId       String
+  variantId     String
+
+  order         Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variant       ProductVariant @relation(fields: [variantId], references: [id])
+
+  quantity      Int
+  unitPrice     Int       // In cents (snapshot)
+  total         Int       // In cents
+
+  variantName   String?
+  productName   String
+  productImage  String?
+  sku           String?
+
+  createdAt     DateTime  @default(now())
+
+  @@map("order_items")
+}
+
+// ========================================
+// ORDER HISTORY
+// ========================================
+
+model OrderHistory {
+  id              String      @id @default(uuid())
+  orderId         String
+
+  order           Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  status          OrderStatus
+  previousStatus  OrderStatus?
+  note            String?
+
+  userId          String?     // Customer ID (loose reference, actor may be customer/staff/system)
+  staffId         String?     // Staff ID
+  actorType       ActorType   @default(CUSTOMER)
+
+  staff           Staff?      @relation("OrderHistoryStaff", fields: [staffId], references: [id])
+
+  createdAt       DateTime    @default(now())
+
+  @@index([orderId])
+  @@index([createdAt])
+  @@index([status])
+  @@map("order_histories")
+}
+
+// ========================================
+// PAYMENT
+// ========================================
+
+model Payment {
+  id            String          @id @default(uuid())
+  orderId       String          @unique
+
+  order         Order           @relation(fields: [orderId], references: [id])
+
+  amount        Int             // In cents
+  provider      String
+  status        PaymentStatus   @default(PENDING)
+  transactionId String?
+
+  cardLast4     String?
+  cardBrand     String?
+
+  processedBy   String?         // Staff ID
+  processedAt   DateTime?
+
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@index([orderId])
+  @@map("payments")
+}
+
+// ========================================
+// DELIVERY
+// ========================================
+
+model Delivery {
+  id              String          @id @default(uuid())
+  orderId         String          @unique
+
+  order           Order           @relation(fields: [orderId], references: [id])
+
+  status          String          @default("PENDING")
+  address         String
+  trackingNumber  String?
+  carrier         String?
+
+  managedBy       String?         // Staff ID
+  manager         Staff?          @relation("ManagedByStaff", fields: [managedBy], references: [id])
+
+  estimatedDelivery DateTime?
+  deliveredAt     DateTime?
+
+  notes           String?
+
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([orderId])
+  @@map("deliveries")
+}
+
+// ========================================
+// REVIEW
+// ========================================
+
+model Review {
+  id          String    @id @default(uuid())
+  customerId  String
+  productId   String
+
+  customer    Customer  @relation(fields: [customerId], references: [id])
+  product     Product   @relation(fields: [productId], references: [id])
+
+  rating      Int
+  comment     String?
+
+  isApproved  Boolean   @default(false)
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([customerId, productId])
+  @@index([productId])
+  @@map("reviews")
+}
+
+// ========================================
+// SYSTEM SETTINGS
+// ========================================
+
+model SystemSetting {
+  id          String    @id @default(uuid())
+  key         String    @unique
+  value       Json
+  category    String
+  description String?
+
+  updatedBy   String?   // Staff ID
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("system_settings")
+}
