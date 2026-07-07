@@ -37,6 +37,8 @@ class CategoryService extends BaseService {
   async _buildAdjacencyMap() {
     const categories = await prisma.category.findMany({ orderBy: { name: "asc" } });
 
+    console.log(categories);
+
     const childrenByParentId = new Map();
     const byId = new Map();
 

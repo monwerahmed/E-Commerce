@@ -96,6 +96,7 @@ class ProductService extends BaseService {
       throw new ApiError(400, "Duplicate SKUs within the same product are not allowed");
     }
 
+   
     const existingSkus = await prisma.productVariant.findMany({
       where: { sku: { in: skus } },
       select: { sku: true },
@@ -111,6 +112,7 @@ class ProductService extends BaseService {
         return !!existing;
       }));
 
+      try{
     const product = await prisma.product.create({
       data: {
         name,
@@ -126,8 +128,14 @@ class ProductService extends BaseService {
       },
       include: PRODUCT_INCLUDE,
     });
-
     return product;
+  }catch(error){
+     console.log(error);
+
+    throw error;
+  }
+
+    //return product;
   }
 
   async update(id, data, updatedBy) {
@@ -165,7 +173,12 @@ class ProductService extends BaseService {
   async addVariant(productId, variantData, createdBy) {
     const product = await this.findById(productId);
 
+    //console.log(variantData.sku);
+
     const existing = await prisma.productVariant.findUnique({ where: { sku: variantData.sku } });
+
+   // console.log(existing);
+
     if (existing) throw new ApiError(409, `SKU "${variantData.sku}" is already in use`);
 
     const variant = await prisma.productVariant.create({
