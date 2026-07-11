@@ -20,6 +20,7 @@ export const ROLE_DEFINITIONS = [
     name: "CUSTOMER",
     rank: 0,
     description: "Default role for storefront customers",
+    isSystem: true, // seeded default role — cannot be deleted via the API (see roles.service.js)
     // Note: deliberately no USER grant here. Self-service view/update of a
     // customer's own profile is handled by selfOrPermission()'s bypass
     // (req.params.id === req.user.sub) in users.routes.js, which needs no
@@ -39,6 +40,7 @@ export const ROLE_DEFINITIONS = [
     name: "SUPPORT",
     rank: 20,
     description: "Customer support agent — read access plus delivery status updates",
+    isSystem: true, // seeded default role — cannot be deleted via the API (see roles.service.js)
     permissions: [
       { resource: "USER", actions: ["READ"] },
       { resource: "ORDER", actions: ["READ"] },
@@ -51,6 +53,7 @@ export const ROLE_DEFINITIONS = [
     name: "STAFF",
     rank: 40,
     description: "General warehouse/fulfillment staff",
+    isSystem: true, // seeded default role — cannot be deleted via the API (see roles.service.js)
     permissions: [
       { resource: "PRODUCT", actions: ["READ"] },
       { resource: "CATEGORY", actions: ["READ"] },
@@ -63,6 +66,7 @@ export const ROLE_DEFINITIONS = [
     name: "MANAGER",
     rank: 60,
     description: "Store manager — manages catalog, orders, and deliveries",
+    isSystem: true, // seeded default role — cannot be deleted via the API (see roles.service.js)
     permissions: [
       { resource: "USER", actions: ["READ"] },
       { resource: "PRODUCT", actions: ["CREATE", "READ", "UPDATE"] },
@@ -78,6 +82,7 @@ export const ROLE_DEFINITIONS = [
     name: "ADMIN",
     rank: 80,
     description: "Administrator — broad access, but cannot manage staff/roles at OWNER level",
+    isSystem: true, // seeded default role — cannot be deleted via the API (see roles.service.js)
     permissions: [
       { resource: "USER", actions: ["CREATE", "READ", "UPDATE", "DELETE"] },
       { resource: "STAFF", actions: ["CREATE", "READ", "UPDATE"] },

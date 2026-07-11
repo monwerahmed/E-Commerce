@@ -21,7 +21,7 @@ export const validate = (schema, source = "body") => (req, _res, next) => {
     return next(new ApiError(400, "Validation failed", errors));
   }
 
-  // ✅ FIX: Check if we are handling a read-only property like query or params
+  //  FIX: Check if we are handling a read-only property like query or params
   if (source === "query" || source === "params") {
     // Clear the existing properties without destroying the object reference
     for (const key in req[source]) {

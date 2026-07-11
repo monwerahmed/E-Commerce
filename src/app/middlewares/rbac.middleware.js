@@ -53,6 +53,8 @@ export const checkPermission = (resource, action) =>
 
     const roles = req.user.roles || [];
 
+   // console.log("roles : ",roles);
+
     if (roles.some((r) => r.name === "OWNER")) {
       return next();
     }

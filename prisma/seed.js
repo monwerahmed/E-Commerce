@@ -140,10 +140,10 @@ async function main() {
   for (const roleDef of ROLE_DEFINITIONS) {
     const role = await upsertRoleWithPermissions(roleDef);
     roleIdByName[roleDef.name] = role.id;
-    console.log(`  ✅ ${roleDef.name} (rank ${roleDef.rank}) — ${roleDef.permissions.length} resource grants`);
+    console.log(`  ${roleDef.name} (rank ${roleDef.rank}) — ${roleDef.permissions.length} resource grants`);
   }
 
-  console.log("\n✅ Roles and permissions seeded successfully!\n");
+  console.log("\n Roles and permissions seeded successfully!\n");
 
   const hashedPassword = await bcrypt.hash("Admin@123456", 10);
 
@@ -161,7 +161,7 @@ async function main() {
     roleId: roleIdByName.CUSTOMER,
   });
 
-  console.log("  ✅ Customer created and linked to CUSTOMER role\n");
+  console.log("   Customer created and linked to CUSTOMER role\n");
 
   // ========================================
   // 3. SEED STAFF — ONE PER ROLE
@@ -222,7 +222,7 @@ async function main() {
       password: hashedPassword,
       roleId: roleIdByName[s.role],
     });
-    console.log(`  ✅ ${s.role} created (${s.email})`);
+    console.log(`   ${s.role} created (${s.email})`);
   }
 
   console.log("");
@@ -230,7 +230,7 @@ async function main() {
   // ========================================
   // 4. SEED CATEGORIES
   // ========================================
-  console.log("📂 Seeding categories...");
+  console.log(" Seeding categories...");
 
   const categories = [
     { name: "Electronics", slug: "electronics", description: "Electronic devices" },
@@ -250,19 +250,19 @@ async function main() {
     if (!existing) {
       const created = await prisma.category.create({ data: cat });
       createdCategories[cat.name] = created.id;
-      console.log(`  ✅ Created: ${cat.name}`);
+      console.log(`   Created: ${cat.name}`);
     } else {
       createdCategories[cat.name] = existing.id;
-      console.log(`  ⏩ Already exists: ${cat.name}`);
+      console.log(`   Already exists: ${cat.name}`);
     }
   }
 
-  console.log("\n✅ Categories seeded successfully!\n");
+  console.log("\n Categories seeded successfully!\n");
 
   // ========================================
   // 5. SEED PRODUCTS WITH VARIANTS
   // ========================================
-  console.log("📦 Seeding products with variants...");
+  console.log(" Seeding products with variants...");
 
   const products = [
     {
@@ -316,7 +316,7 @@ async function main() {
   for (const productData of products) {
     const categoryId = createdCategories[productData.categoryName];
     if (!categoryId) {
-      console.log(`  ⚠️ Category not found: ${productData.categoryName}`);
+      console.log(`   Category not found: ${productData.categoryName}`);
       continue;
     }
 
@@ -338,10 +338,10 @@ async function main() {
         },
       });
       productsCreated++;
-      console.log(`  ✅ Created product: ${productData.name}`);
+      console.log(`   Created product: ${productData.name}`);
     } else {
       product = existing;
-      console.log(`  ⏩ Product exists: ${productData.name}`);
+      console.log(`   Product exists: ${productData.name}`);
     }
 
     for (const variantData of productData.variants) {
@@ -367,12 +367,12 @@ async function main() {
     }
   }
 
-  console.log(`  ✅ ${productsCreated} products with ${variantsCreated} variants created\n`);
+  console.log(`   ${productsCreated} products with ${variantsCreated} variants created\n`);
 
   // ========================================
   // 6. SEED SYSTEM SETTINGS
   // ========================================
-  console.log("⚙️ Seeding system settings...");
+  console.log(" Seeding system settings...");
 
   const settings = [
     { key: "site_name", value: "E-Commerce Store", category: "GENERAL", description: "Website name" },
@@ -397,34 +397,34 @@ async function main() {
     }
   }
 
-  console.log(`✅ ${settingsCreated} system settings seeded successfully!\n`);
+  console.log(` ${settingsCreated} system settings seeded successfully!\n`);
 
   // ========================================
   // SUMMARY
   // ========================================
-  console.log("🎉 Database seeding completed successfully!");
+  console.log(" Database seeding completed successfully!");
   console.log("=========================================");
-  console.log("\n📋 Default Logins (password: Admin@123456):");
+  console.log("\n Default Logins (password: Admin@123456):");
   console.log("  Owner:     owner@ecommerce.com");
   console.log("  Admin:     admin@ecommerce.com");
   console.log("  Manager:   manager@ecommerce.com");
   console.log("  Staff:     staff@ecommerce.com");
   console.log("  Support:   support@ecommerce.com");
   console.log("  Customer:  customer@test.com");
-  console.log("\n📊 Seeding Summary:");
-  console.log(`  ✅ ${ROLE_DEFINITIONS.length} roles seeded with their permission grants`);
-  console.log(`  ✅ ${staffSeeds.length} staff accounts (one per role)`);
-  console.log(`  ✅ 1 customer account`);
-  console.log(`  ✅ ${Object.keys(createdCategories).length} categories`);
-  console.log(`  ✅ ${productsCreated} products`);
-  console.log(`  ✅ ${variantsCreated} product variants`);
-  console.log(`  ✅ ${settingsCreated} system settings`);
-  console.log("\n💡 All prices are stored in cents (e.g., $19.99 = 1999 cents)");
+  console.log("\n Seeding Summary:");
+  console.log(`   ${ROLE_DEFINITIONS.length} roles seeded with their permission grants`);
+  console.log(`   ${staffSeeds.length} staff accounts (one per role)`);
+  console.log(`   1 customer account`);
+  console.log(`   ${Object.keys(createdCategories).length} categories`);
+  console.log(`   ${productsCreated} products`);
+  console.log(`   ${variantsCreated} product variants`);
+  console.log(`   ${settingsCreated} system settings`);
+  console.log("\n All prices are stored in cents (e.g., $19.99 = 1999 cents)");
 }
 
 main()
   .catch((e) => {
-    console.error("❌ Error during seeding:", e);
+    console.error(" Error during seeding:", e);
     process.exit(1);
   })
   .finally(async () => {

@@ -86,6 +86,16 @@ model User {
   emailVerified Boolean     @default(false)
   lastLoginAt   DateTime?
 
+  // Bumped on logout / password change to invalidate every outstanding
+  // refresh token at once (see auth.service.js) — refresh tokens embed
+  // the tokenVersion they were issued under; a mismatch means "revoked."
+  tokenVersion  Int         @default(0)
+
+  emailVerificationToken   String?   @unique
+  emailVerificationExpiry  DateTime?
+  passwordResetToken       String?   @unique
+  passwordResetExpiry      DateTime?
+
   // One-to-one relations (optional extensions)
   customer      Customer?
   staff         Staff?
